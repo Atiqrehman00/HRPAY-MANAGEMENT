@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Attendance & Payroll Management</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <h2>HR<span>PAY</span></h2>
+    <p class="sub">MANAGEMENT SYSTEM</p>
+    <nav>
+      <a class="active" href="#dashboard">Dashboard</a>
+      <a href="#employees">Employees</a>
+      <a href="#attendance">Attendance</a>
+      <a href="#payroll">Payroll</a>
+      <a href="#reports">Reports</a>
+      <a href="#automation">Automation</a>
+    </nav>
+    <div class="side-footer">Attendance Management v1.0</div>
+  </aside>
+
+  <main class="main">
+    <header>
+      <div>
+        <h1>HR Dashboard</h1>
+        <p>Employee attendance and payroll overview</p>
+      </div>
+      <div class="date" id="today"></div>
+    </header>
+
+    <section id="dashboard">
+      <div class="stats">
+        <article><small>Total Employees</small><h2 id="totalEmployees">5</h2><span>Registered employees</span></article>
+        <article><small>Present Today</small><h2 id="presentCount">4</h2><span>Attendance recorded</span></article>
+        <article><small>Late Today</small><h2 id="lateCount">2</h2><span>Beyond grace period</span></article>
+        <article><small>Absent Today</small><h2 id="absentCount">1</h2><span>Not checked in</span></article>
+      </div>
+    </section>
+
+    <section class="panel" id="attendance">
+      <div class="section-heading">
+        <div><h2>Attendance Records</h2><p>Daily employee check-in records</p></div>
+        <button onclick="showForm()">+ Add Attendance</button>
+      </div>
+      <div id="attendanceForm" class="form hidden">
+        <select id="employeeSelect"></select>
+        <input type="date" id="attendanceDate">
+        <input type="time" id="checkInTime">
+        <button onclick="saveAttendance()">Save Record</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Employee</th><th>Employee ID</th><th>Date</th><th>Check In</th><th>Status</th></tr></thead>
+          <tbody id="attendanceTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" id="employees">
+      <div class="section-heading">
+        <div><h2>Employee Management</h2><p>Add, edit and manage employee records</p></div>
+        <button onclick="openEmployeeForm()">+ Add Employee</button>
+      </div>
+      <div id="employeeForm" class="form hidden">
+        <input type="hidden" id="editEmployeeId">
+        <input type="text" id="empName" placeholder="Employee Full Name">
+        <input type="text" id="empDepartment" placeholder="Department">
+        <input type="text" id="empDesignation" placeholder="Designation">
+        <input type="number" id="empSalary" placeholder="Monthly Salary (Rs.)" min="1">
+        <button onclick="saveEmployee()">Save Employee</button>
+        <button type="button" class="secondary" onclick="closeEmployeeForm()">Cancel</button>
+      </div>
+      <div class="employee-grid" id="employeeCards"></div>
+    </section>
+
+    <section class="panel" id="payroll">
+      <div class="section-heading"><div><h2>Payroll Summary</h2><p>Monthly salary calculation</p></div></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Employee</th><th>Monthly Salary</th><th>Late Count</th><th>Absent Days</th><th>Deduction</th><th>Net Salary</th></tr></thead>
+          <tbody id="payrollTable"></tbody>
+        </table>
+      </div>
+      <p class="note">Calculation: Rs. 40,000 monthly salary ÷ 26 working days. Every absence deducts one day; every 3 late arrivals deducts half a day.</p>
+    </section>
+
+    <section class="panel" id="reports">
+      <div class="section-heading"><div><h2>Reports</h2><p>Attendance data export</p></div><button onclick="exportCSV()">Export CSV</button></div>
+      <p class="note">Export attendance records for spreadsheet reporting.</p>
+    </section>
+
+    <section class="panel" id="automation">
+      <div class="section-heading"><div><h2>Automation Setup</h2><p>Planned cloud integrations</p></div></div>
+      <div class="automation-grid">
+        <div><b>Google Forms</b><span>Employee check-in input</span></div>
+        <div><b>Google Sheets</b><span>Cloud attendance database</span></div>
+        <div><b>Zapier</b><span>Attendance and payroll workflows</span></div>
+      </div>
+      <p class="note">These integrations require Google account authorization and Zapier workflow configuration. They are not connected yet.</p>
+    </section>
+  </main>
+
+  <script src="assets/js/app.js"></script>
+</body>
+</html>

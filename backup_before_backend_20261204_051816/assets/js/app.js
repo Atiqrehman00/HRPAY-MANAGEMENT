@@ -1,0 +1,243 @@
+"use strict";
+
+const $=id=>document.getElementById(id);
+const today=()=>{let d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
+const monthNow=()=>today().slice(0,7);
+const money=n=>"Rs. "+Math.round(Number(n)||0).toLocaleString("en-PK");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const load=(key,fallback)=>{try{return JSON.parse(localStorage.getItem("hr_"+key))??fallback}catch{return fallback}};
+let employees=load("employees",[
+{id:"EMP001",name:"Ali",department:"Administration",designation:"Employee",salary:40000,status:"Active",joining:today(),leaveBalance:14,shift:"SHIFT01"},
+{id:"EMP002",name:"Ahmed",department:"Administration",designation:"Employee",salary:40000,status:"Active",joining:today(),leaveBalance:14,shift:"SHIFT01"},
+{id:"EMP003",name:"Hamza",department:"Administration",designation:"Employee",salary:40000,status:"Active",joining:today(),leaveBalance:14,shift:"SHIFT01"},
+{id:"EMP004",name:"Usman",department:"Administration",designation:"Employee",salary:40000,status:"Active",joining:today(),leaveBalance:14,shift:"SHIFT01"},
+{id:"EMP005",name:"Bilal",department:"Administration",designation:"Employee",salary:40000,status:"Active",joining:today(),leaveBalance:14,shift:"SHIFT01"}]);
+let attendance=load("attendance",[
+{id:"EMP001",date:today(),in:"08:55",out:"17:00"},
+{id:"EMP002",date:today(),in:"09:25",out:"17:00"},
+{id:"EMP003",date:today(),in:"09:45",out:"17:00"},
+{id:"EMP004",date:today(),in:"09:05",out:"17:00"}]);
+let leaves=load("leaves",[]);
+let shifts=load("shifts",[{id:"SHIFT01",name:"Day Shift",start:"09:00",end:"17:00",grace:15}]);
+let adjustments=load("adjustments",{});
+let users=load("users",[{name:"Administrator",role:"Admin"}]);
+let notifications=load("notifications",[]);
+let activities=load("activities",[]);
+let settings=load("settings",{company:"My Company",currency:"PKR",workingDays:26,defaultSalary:40000,late:"09:16",veryLate:"09:31",critical:"10:01",grace:15});
+let workingDays=load("workingDays",[1,2,3,4,5,6]);
+let lastReport=[];
+
+function persist(){
+ for(const [k,v] of Object.entries({employees,attendance,leaves,shifts,adjustments,users,notifications,activities,settings,workingDays}))localStorage.setItem("hr_"+k,JSON.stringify(v));
+}
+function log(action){activities.unshift({date:new Date().toLocaleString(),action});activities=activities.slice(0,300);persist()}
+function notify(message){notifications.unshift({date:new Date().toLocaleString(),message,read:false});persist()}
+function employee(id){return employees.find(e=>e.id===id)}
+function timeMinutes(t){if(!t)return null;let [h,m]=t.split(":").map(Number);return h*60+m}
+function shift(e){return shifts.find(s=>s.id===e?.shift)||shifts[0]}
+function classification(e,t){
+ if(!t)return "Absent";
+ let n=timeMinutes(t),s=shift(e),start=timeMinutes(s?.start||"09:00"),grace=Number(s?.grace??settings.grace);
+ if(n<start)return "Early Arrival";
+ if(n<=start+grace)return "Grace Period";
+ if(n<timeMinutes(settings.very))return "Late";
+ if(n<timeMinutes(settings.critical))return "Very Late";
+ return "Critical Late";
+}
+function badge(s){let c=s==="Absent"||s==="Rejected"?"absent":s==="Pending"?"pending":["Late","Very Late","Critical Late","Grace Period"].includes(s)?"late":"";return `<span class="badge ${c}">${esc(s)}</span>`}
+function duration(a,b){if(!a||!b)return 0;let n=timeMinutes(b)-timeMinutes(a);if(n<0)n+=1440;return Math.round(n/60*100)/100}
+function activeEmployees(){return employees.filter(e=>e.status==="Active")}
+function fillSelects(){
+ for(let id of ["aEmployee","lEmployee","pEmployee","rEmployee"]){
+  let el=$(id);if(!el)continue;let old=el.value;
+  el.innerHTML=(id==="rEmployee"?'<option value="ALL">All Employees</option>':"")+employees.map(e=>`<option value="${esc(e.id)}">${esc(e.id)} - ${esc(e.name)}</option>`).join("");
+  if(old)el.value=old;
+ }
+ $("eShift").innerHTML=shifts.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
+}
+function showSection(id){
+ document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===id));
+ document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("active",a.getAttribute("href")==="#"+id));
+ $("pageTitle").textContent=document.querySelector(`nav a[href="#${id}"]`)?.textContent.trim()||id;
+ location.hash=id;
+}
+$("navigation").addEventListener("click",e=>{let a=e.target.closest("a");if(a){e.preventDefault();showSection(a.hash.slice(1))}});
+function toggle(id){$(id).classList.toggle("hidden")}
+function renderDashboard(){
+ let d=today(),active=activeEmployees(),todayRows=attendance.filter(a=>a.date===d);
+ let present=active.filter(e=>todayRows.some(a=>a.id===e.id&&a.in)).length;
+ let late=todayRows.filter(a=>["Late","Very Late","Critical Late"].includes(classification(employee(a.id),a.in))).length;
+ let onleave=leaves.filter(l=>l.status==="Approved"&&l.start<=d&&l.end>=d).length;
+ $("totalEmployees").textContent=active.length;$("presentCount").textContent=present;
+ $("absentCount").textContent=Math.max(0,active.length-present-onleave);
+ $("lateCount").textContent=late;$("leaveCount").textContent=onleave;
+ $("attendancePercent").textContent=active.length?Math.round(present/active.length*100)+"%":"0%";
+ let totals=payrollRows(monthNow());
+ $("payrollExpense").textContent=money(totals.reduce((s,r)=>s+r.net,0));
+ $("deductions").textContent=money(totals.reduce((s,r)=>s+r.deduction,0));
+ $("todayOverview").innerHTML=active.map(e=>{let a=todayRows.find(x=>x.id===e.id);return `<p>${esc(e.name)} · ${badge(a?classification(e,a.in):"Absent")}</p>`}).join("")||"No employees";
+}
+function openEmployee(id){
+ let e=employee(id);
+ $("employeeForm").classList.remove("hidden");
+ $("employeeFormTitle").textContent=e?"Edit Employee":"Add Employee";
+ $("eId").value=e?.id||"";
+ $("eName").value=e?.name||"";$("ePhone").value=e?.phone||"";$("eEmail").value=e?.email||"";
+ $("eCnic").value=e?.cnic||"";$("eDepartment").value=e?.department||"";
+ $("eDesignation").value=e?.designation||"";$("eJoining").value=e?.joining||today();
+ $("eSalary").value=e?.salary??settings.defaultSalary;$("eStatus").value=e?.status||"Active";
+ $("eLeaveBalance").value=e?.leaveBalance??14;$("eShift").value=e?.shift||shifts[0]?.id||"";
+}
+function closeEmployee(){$("employeeForm").classList.add("hidden")}
+function saveEmployee(){
+ let id=$("eId").value,name=$("eName").value.trim(),salary=Number($("eSalary").value);
+ if(!name||!Number.isFinite(salary)||salary<=0){alert("Enter a valid employee name and salary.");return}
+ let data={name,phone:$("ePhone").value,email:$("eEmail").value,cnic:$("eCnic").value,department:$("eDepartment").value,designation:$("eDesignation").value,joining:$("eJoining").value,salary,status:$("eStatus").value,leaveBalance:Number($("eLeaveBalance").value)||0,shift:$("eShift").value};
+ if(id)Object.assign(employee(id),data);else{let nums=employees.map(e=>Number(e.id.replace(/\D/g,""))||0);data.id="EMP"+String(Math.max(0,...nums)+1).padStart(3,"0");employees.push(data)}
+ persist();log((id?"Updated ":"Added ")+name);closeEmployee();renderAll();
+}
+function deleteEmployee(id){
+ let e=employee(id);if(!e||!confirm(`Delete ${e.name}? Related records will also be deleted.`))return;
+ employees=employees.filter(x=>x.id!==id);attendance=attendance.filter(x=>x.id!==id);leaves=leaves.filter(x=>x.id!==id);persist();log("Deleted employee "+id);renderAll();
+}
+function renderEmployees(){
+ let q=($("employeeSearch").value||"").toLowerCase();
+ $("employeeTable").innerHTML=employees.filter(e=>[e.id,e.name,e.department,e.designation].join(" ").toLowerCase().includes(q)).map(e=>`<tr><td>${esc(e.id)}</td><td>${esc(e.name)}</td><td>${esc(e.department)}</td><td>${esc(e.designation)}</td><td>${money(e.salary)}</td><td>${badge(e.status)}</td><td class="employee-actions"><button onclick="openEmployee('${e.id}')">Edit</button><button class="danger" onclick="deleteEmployee('${e.id}')">Delete</button></td></tr>`).join("");
+}
+function showAttendanceForm(){$("aDate").value=today();$("aIn").value="";$("aOut").value=""}
+function upsertAttendance(id,date,inside,outside){
+ let r=attendance.find(a=>a.id===id&&a.date===date);
+ if(r){if(inside)r.in=inside;if(outside)r.out=outside}
+ else attendance.push({id,date,in:inside||"",out:outside||""});
+}
+function checkIn(){
+ let id=$("aEmployee").value,d=today(),t=new Date().toTimeString().slice(0,5);
+ if(!id)return alert("Add an employee first.");
+ let r=attendance.find(a=>a.id===id&&a.date===d);
+ if(r?.in)return alert("This employee has already checked in today.");
+ upsertAttendance(id,d,t,"");persist();log("Check-in: "+id);renderAll();alert("Check-in recorded: "+t);
+}
+function checkOut(){
+ let id=$("aEmployee").value,d=today(),t=new Date().toTimeString().slice(0,5),r=attendance.find(a=>a.id===id&&a.date===d);
+ if(!r?.in)return alert("No check-in record found today.");
+ if(r.out)return alert("Check-out already recorded.");
+ r.out=t;persist();log("Check-out: "+id);renderAll();alert("Check-out recorded: "+t);
+}
+function saveManualAttendance(){
+ let id=$("aEmployee").value,d=$("aDate").value,i=$("aIn").value,o=$("aOut").value;
+ if(!employee(id)||!d)return alert("Select an employee and date.");
+ if(i&&o&&duration(i,o)<=0)return alert("Invalid check-out time.");
+ upsertAttendance(id,d,i,o);persist();log("Manual attendance updated: "+id+" "+d);renderAll();
+}
+function renderAttendance(){
+ $("attendanceTable").innerHTML=attendance.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(a=>{let e=employee(a.id);return `<tr><td>${esc(e?.name||a.id)}</td><td>${a.date}</td><td>${a.in||"—"}</td><td>${a.out||"—"}</td><td>${duration(a.in,a.out)} hrs</td><td>${badge(classification(e,a.in))}</td><td><button onclick="editAttendance('${a.id}','${a.date}')">Edit</button></td></tr>`}).join("");
+}
+function editAttendance(id,d){
+ let a=attendance.find(x=>x.id===id&&x.date===d);if(!a)return;
+ $("aEmployee").value=id;$("aDate").value=d;$("aIn").value=a.in;$("aOut").value=a.out;window.scrollTo(0,0);
+}
+function applyLeave(){
+ let id=$("lEmployee").value,start=$("lStart").value,end=$("lEnd").value,type=$("lType").value,reason=$("lReason").value.trim();
+ if(!employee(id)||!start||!end||end<start)return alert("Enter a valid employee and leave date range.");
+ let days=Math.round((new Date(end+"T12:00:00")-new Date(start+"T12:00:00"))/86400000)+1;
+ leaves.push({id,type,start,end,days,reason,status:"Pending",created:new Date().toISOString()});
+ persist();notify("Leave application submitted for "+employee(id).name);log("Leave application: "+id);$("leaveForm").classList.add("hidden");renderAll();
+}
+function decideLeave(index,decision){
+ let l=leaves[index];if(!l)return;
+ if(decision==="Approved"&&l.type==="Annual"){
+  let e=employee(l.id);if(e&&e.leaveBalance<l.days)return alert("Insufficient annual leave balance.");
+  if(e)e.leaveBalance-=l.days;
+ }
+ l.status=decision;persist();notify("Leave "+decision.toLowerCase()+": "+(employee(l.id)?.name||l.id));log("Leave "+decision+": "+l.id);renderAll();
+}
+function renderLeaves(){
+ $("leaveTable").innerHTML=leaves.map((l,i)=>`<tr><td>${esc(employee(l.id)?.name||l.id)}</td><td>${esc(l.type)}</td><td>${l.start}</td><td>${l.end}</td><td>${l.days}</td><td>${esc(l.reason)}</td><td>${badge(l.status)}</td><td>${l.status==="Pending"?`<button onclick="decideLeave(${i},'Approved')">Approve</button><button class="danger" onclick="decideLeave(${i},'Rejected')">Reject</button>`:"—"}</td></tr>`).join("");
+}
+function payrollRows(month){
+ let rows=employees.filter(e=>e.status==="Active").map(e=>{
+  let days=attendance.filter(a=>a.id===e.id&&a.date.startsWith(month));
+  let absent=days.filter(a=>!a.in).length;
+  let late=days.filter(a=>["Late","Very Late","Critical Late"].includes(classification(e,a.in))).length;
+  let adj=adjustments[e.id+"_"+month]||{bonus:0,overtime:0,rate:200,advance:0,other:0,tax:0};
+  let deductionDays=absent+Math.floor(late/3)*.5;
+  let base=Number(e.salary)||0,dayRate=base/(Number(settings.workingDays)||26);
+  let deduction=Math.min(base,dayRate*deductionDays)+Number(adj.advance||0)+Number(adj.other||0)+Number(adj.tax||0);
+  let overtime=Number(adj.overtime||0)*Number(adj.rate||0);
+  let net=Math.max(0,base+Number(adj.bonus||0)+overtime-deduction);
+  return {e,base,absent,late,overtime,bonus:Number(adj.bonus||0),advance:Number(adj.advance||0),deduction,net,adj};
+ });return rows;
+}
+function calculatePayroll(){
+ let m=$("payMonth").value||monthNow(),rows=payrollRows(m);
+ $("payrollTable").innerHTML=rows.map(r=>`<tr><td>${esc(r.e.name)}</td><td>${money(r.base)}</td><td>${r.absent}</td><td>${r.late}</td><td>${money(r.overtime)}</td><td>${money(r.bonus)}</td><td>${money(r.advance)}</td><td>${money(r.deduction)}</td><td>${money(r.net)}</td><td><button onclick="salarySlip('${r.e.id}','${m}')">Print</button></td></tr>`).join("");
+ $("payrollTotals").textContent=`Month: ${m} · Total net payroll: ${money(rows.reduce((s,r)=>s+r.net,0))} · Total deductions: ${money(rows.reduce((s,r)=>s+r.deduction,0))}`;
+}
+function saveAdjustment(){
+ let id=$("pEmployee").value,m=$("pMonth").value||monthNow();if(!id)return alert("Add an employee first.");
+ adjustments[id+"_"+m]={bonus:Number($("pBonus").value)||0,overtime:Number($("pOvertime").value)||0,rate:Number($("pRate").value)||0,advance:Number($("pAdvance").value)||0,other:Number($("pOther").value)||0,tax:Number($("pTax").value)||0};
+ persist();log("Payroll adjustment saved: "+id);calculatePayroll();renderDashboard();alert("Payroll adjustment saved.");
+}
+function salarySlip(id,m){
+ let r=payrollRows(m).find(x=>x.e.id===id);if(!r)return;
+ let w=window.open("","_blank");if(!w)return alert("Allow pop-ups to print salary slips.");
+ w.document.write(`<html><head><title>Salary Slip</title><style>body{font:14px Arial;padding:35px;color:#222}h1{color:#164477}table{width:100%;border-collapse:collapse}td{padding:12px;border-bottom:1px solid #ddd}</style></head><body><h1>${esc(settings.company)}</h1><h2>Salary Slip</h2><p>${esc(r.e.name)} · ${esc(r.e.id)} · ${m}</p><table><tr><td>Basic Salary</td><td>${money(r.base)}</td></tr><tr><td>Bonus</td><td>${money(r.bonus)}</td></tr><tr><td>Overtime</td><td>${money(r.overtime)}</td></tr><tr><td>Absence days</td><td>${r.absent}</td></tr><tr><td>Late count</td><td>${r.late}</td></tr><tr><td>Total deductions</td><td>${money(r.deduction)}</td></tr><tr><td><b>Net Salary</b></td><td><b>${money(r.net)}</b></td></tr></table><script>window.print()<\/script></body></html>`);w.document.close();
+}
+function addShift(){
+ let name=prompt("Shift name:");if(!name)return;
+ let start=prompt("Start time (HH:MM)","09:00"),end=prompt("End time (HH:MM)","17:00"),grace=Number(prompt("Grace minutes","15"));
+ if(!/^\d\d:\d\d$/.test(start)||!/^\d\d:\d\d$/.test(end)||timeMinutes(end)<=timeMinutes(start))return alert("Invalid shift times.");
+ shifts.push({id:"SHIFT"+Date.now(),name,start,end,grace});persist();log("Added shift "+name);renderAll();
+}
+function renderShifts(){
+ $("shiftTable").innerHTML=shifts.map((s,i)=>`<tr><td>${esc(s.name)}</td><td>${s.start}</td><td>${s.end}</td><td>${s.grace} min</td><td><button class="danger" onclick="deleteShift(${i})">Delete</button></td></tr>`).join("");
+ $("workingDays").innerHTML=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((d,i)=>`<label><input style="width:auto" type="checkbox" value="${i}" ${workingDays.includes(i)?"checked":""}> ${d}</label>`).join("");
+}
+function deleteShift(i){if(shifts.length===1)return alert("At least one shift is required.");if(!confirm("Delete this shift?"))return;shifts.splice(i,1);persist();renderAll()}
+function saveWorkingDays(){workingDays=[...$("workingDays").querySelectorAll("input:checked")].map(x=>Number(x.value));persist();log("Updated working days");alert("Working days saved.")}
+function generateReport(){
+ let start=$("rStart").value||monthNow()+"-01",end=$("rEnd").value||today(),id=$("rEmployee").value||"ALL";
+ lastReport=attendance.filter(a=>a.date>=start&&a.date<=end&&(id==="ALL"||a.id===id)).map(a=>({id:a.id,name:employee(a.id)?.name||"",date:a.date,checkIn:a.in,checkOut:a.out,hours:duration(a.in,a.out),status:classification(employee(a.id),a.in)}));
+ $("reportOutput").innerHTML=`<table><thead><tr><th>Employee</th><th>Date</th><th>In</th><th>Out</th><th>Hours</th><th>Status</th></tr></thead><tbody>${lastReport.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.date}</td><td>${r.checkIn||"—"}</td><td>${r.checkOut||"—"}</td><td>${r.hours}</td><td>${badge(r.status)}</td></tr>`).join("")}</tbody></table>`;
+}
+function exportReport(){if(!lastReport.length)generateReport();downloadCSV(lastReport,"attendance-report.csv")}
+function downloadCSV(rows,name){
+ if(!rows.length)return alert("No records to export.");
+ let keys=Object.keys(rows[0]),csv=[keys.join(","),...rows.map(r=>keys.map(k=>`"${String(r[k]??"").replaceAll('"','""')}"`).join(","))].join("\n");
+ let a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download=name;a.click();URL.revokeObjectURL(a.href);
+}
+function automationInfo(name){alert(name+" integration requires signing in and authorizing your account, then configuring the corresponding Zapier trigger/action. No live connection has been established yet.");}
+function renderNotifications(){$("notificationList").innerHTML=notifications.map(n=>`<p>${esc(n.date)} · ${esc(n.message)}</p>`).join("")||"No notifications."}
+function clearNotifications(){if(confirm("Clear all notifications?")){notifications=[];persist();renderNotifications()}}
+function addUser(){
+ let name=prompt("User display name:");if(!name)return;
+ let role=prompt("Role: Admin, HR or Employee","HR");if(!["Admin","HR","Employee"].includes(role))return alert("Choose Admin, HR or Employee.");
+ users.push({name,role});persist();log("Added local user "+name);renderUsers();
+}
+function renderUsers(){$("userTable").innerHTML=users.map((u,i)=>`<tr><td>${esc(u.name)}</td><td>${esc(u.role)}</td><td>${u.role==="Admin"?"All local features":u.role==="HR"?"HR operations":"Employee records"}</td><td><button class="danger" onclick="deleteUser(${i})">Delete</button></td></tr>`).join("")}
+function deleteUser(i){if(users[i]?.role==="Admin"&&users.filter(u=>u.role==="Admin").length===1)return alert("At least one administrator must remain.");if(confirm("Delete this user record?")){users.splice(i,1);persist();renderUsers()}}
+function saveSettings(){
+ settings={company:$("companyName").value||"My Company",currency:$("currency").value,workingDays:Number($("workingDaysCount").value)||26,defaultSalary:Number($("defaultSalary").value)||40000,late:$("lateThreshold").value,very:$("veryLateThreshold").value,critical:$("criticalThreshold").value,grace:Number($("graceMinutes").value)||0};
+ persist();log("Updated company settings");renderAll();alert("Settings saved.");
+}
+function loadSettings(){
+ $("companyName").value=settings.company;$("currency").value=settings.currency;$("workingDaysCount").value=settings.workingDays;$("defaultSalary").value=settings.defaultSalary;$("lateThreshold").value=settings.late;$("veryLateThreshold").value=settings.very;$("criticalThreshold").value=settings.critical;$("graceMinutes").value=settings.grace;
+}
+function backupData(){
+ let data={employees,attendance,leaves,shifts,adjustments,users,notifications,activities,settings,workingDays};
+ let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));a.download="hr-system-backup.json";a.click();URL.revokeObjectURL(a.href);
+}
+function restoreData(event){
+ let f=event.target.files[0];if(!f)return;
+ let reader=new FileReader();reader.onload=()=>{try{let d=JSON.parse(reader.result);for(let k of ["employees","attendance","leaves","shifts","adjustments","users","notifications","activities","settings","workingDays"])if(d[k]!==undefined)window[k]=d[k];persist();location.reload()}catch{alert("Invalid backup file.")}};reader.readAsText(f);
+}
+function resetData(){if(!confirm("This will permanently clear this browser's HR system data. Download a backup first. Continue?"))return;for(let k of ["employees","attendance","leaves","shifts","adjustments","users","notifications","activities","settings","workingDays"])localStorage.removeItem("hr_"+k);location.reload()}
+function renderActivity(){$("activityList").innerHTML=activities.map(a=>`<p>${esc(a.date)} · ${esc(a.action)}</p>`).join("")||"No activity recorded."}
+function renderAll(){
+ fillSelects();renderDashboard();renderEmployees();renderAttendance();renderLeaves();calculatePayroll();renderShifts();renderNotifications();renderUsers();renderActivity();
+ $("integrationStatus").innerHTML="<p>Google Forms: Not connected</p><p>Google Sheets: Not connected</p><p>Zapier: Not connected</p>";
+}
+$("today").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",year:"numeric",month:"short",day:"numeric"});
+$("payMonth").value=monthNow();$("pMonth").value=monthNow();$("rStart").value=monthNow()+"-01";$("rEnd").value=today();
+loadSettings();persist();renderAll();
+if(location.hash&&$(location.hash.slice(1))?.classList.contains("page"))showSection(location.hash.slice(1));

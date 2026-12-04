@@ -1,0 +1,46 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+:root{--bg:#081426;--sidebar:#0b1b31;--panel:#10243d;--panel2:#142c49;--blue:#2584ff;--gold:#ffd166;--text:#edf4ff;--muted:#91a6c1;--border:#263d59}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,Arial,sans-serif;display:flex;min-height:100vh}
+.sidebar{width:245px;background:var(--sidebar);padding:30px 20px;position:fixed;inset:0 auto 0 0;border-right:1px solid var(--border)}
+.sidebar h2{margin:0;font-size:25px;letter-spacing:1px}.sidebar h2 span{color:var(--gold)}
+.sub{font-size:10px;letter-spacing:2px;color:var(--muted);margin:7px 0 38px}
+nav{display:grid;gap:9px}nav a{color:var(--muted);text-decoration:none;padding:13px 14px;border-radius:9px;font-size:13px}
+nav a:hover,nav a.active{background:#173b65;color:white}
+.side-footer{position:absolute;bottom:25px;color:var(--muted);font-size:10px}
+.main{margin-left:245px;width:calc(100% - 245px);padding:35px 38px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:30px}
+header h1{margin:0 0 8px;font-size:27px}header p,.section-heading p{margin:0;color:var(--muted);font-size:12px}
+.date{color:var(--gold);font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}
+.stats article,.panel{background:var(--panel);border:1px solid var(--border);border-radius:13px}
+.stats article{padding:20px}.stats small{color:var(--muted);font-size:11px}.stats h2{font-size:29px;margin:13px 0 7px}.stats span{font-size:10px;color:var(--muted)}
+.panel{padding:23px;margin-bottom:22px;scroll-margin-top:20px}
+.section-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.section-heading h2{font-size:17px;margin:0 0 7px}
+button{background:var(--blue);color:white;border:0;padding:11px 15px;border-radius:8px;font-weight:600;cursor:pointer}
+button:hover{filter:brightness(1.12)}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:620px}
+th{text-align:left;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.7px;padding:13px;border-bottom:1px solid var(--border)}
+td{padding:15px 13px;border-bottom:1px solid var(--border);font-size:12px}
+.badge{display:inline-block;border-radius:20px;padding:6px 9px;font-size:10px;background:#173e37;color:#71e2b3}
+.badge.late{background:#4c351b;color:#ffd17b}.badge.absent{background:#4a2029;color:#ff9eaa}.badge.very{background:#4d2920;color:#ffb18d}
+.employee-grid,.automation-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.employee,.automation-grid div{background:var(--panel2);padding:17px;border-radius:10px;border:1px solid var(--border)}
+.employee b,.automation-grid b{display:block;font-size:13px;margin-bottom:8px}
+.employee span,.automation-grid span{color:var(--muted);font-size:11px}
+.form{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+input,select{background:#0a1a2e;color:white;border:1px solid var(--border);border-radius:7px;padding:11px}
+.hidden{display:none}.note{font-size:11px;color:var(--muted);line-height:1.7;margin-top:17px}
+@media(max-width:900px){.sidebar{width:190px}.main{margin-left:190px;width:calc(100% - 190px);padding:25px 20px}.stats{grid-template-columns:repeat(2,1fr)}.employee-grid,.automation-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){body{display:block}.sidebar{position:relative;width:100%;height:auto;padding:18px}.sidebar .sub{margin-bottom:15px}nav{display:flex;overflow-x:auto}nav a{white-space:nowrap;padding:10px}.side-footer{display:none}.main{margin:0;width:100%;padding:20px 14px}header{align-items:flex-start;gap:10px}.stats{gap:9px}.stats article{padding:14px}.stats h2{font-size:24px}.employee-grid,.automation-grid{grid-template-columns:1fr}.panel{padding:16px}}
+
+/* Employee management additions */
+.card-actions{display:flex;gap:8px;margin-top:14px}
+.card-actions button{font-size:11px;padding:8px 12px}
+button.secondary{background:#344b67}
+button.danger{background:#a93646}
+#employeeForm{background:#0b1b31;border:1px solid var(--border);padding:16px;border-radius:10px}
+#employeeForm input{min-width:145px;flex:1}
+.employee p{font-size:11px;color:var(--muted);margin:9px 0 0}
